@@ -47,7 +47,7 @@ services:
     mem_limit: 2g
     depends_on: [ollama]
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://127.0.0.1:8501/api/health"]
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:8501/livez"]
       interval: 30s
       timeout: 10s
       retries: 3
@@ -62,7 +62,7 @@ services:
     mem_limit: 1g
     depends_on: [ollama]
     healthcheck:
-      test: ["CMD", "curl", "-f", "http://127.0.0.1:8000/health"]
+      test: ["CMD", "curl", "-f", "http://127.0.0.1:8000/livez"]
       interval: 30s
       timeout: 10s
       retries: 3

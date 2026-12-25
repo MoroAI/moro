@@ -48,7 +48,16 @@ def deploy_command(
             console.print(
                 f"\n[bold green]✓[/bold green] Ollama package created: [bold]{pkg_dir}[/bold]"
             )
-            console.print("\n[bold]To deploy:[/bold]")
+            console.print(
+                "\n[bold yellow]⚠ Experimental — may not work on current Ollama.[/bold yellow]\n"
+                "  The generated Modelfile uses the [cyan]ADAPTER[/cyan] directive, which Ollama "
+                "removed in v0.34.1 (2026-09): `ollama create` now errors\n"
+                '  "LoRA adapters are no longer supported". Until MoroAI ships a merged-GGUF export '
+                "path, either pin an Ollama release < 0.34.1, or\n"
+                "  merge the adapter and convert to GGUF yourself (llama.cpp), then serve the merged "
+                "model. Tracking issue: Ollama adapter export rebuild."
+            )
+            console.print("\n[bold]To deploy (experimental):[/bold]")
             model_slug = cfg.project.name.lower().replace(" ", "-")
             console.print(f"  [cyan]ollama create {model_slug} -f {pkg_dir / 'Modelfile'}[/cyan]")
             console.print(f"  [cyan]ollama run {model_slug}[/cyan]")

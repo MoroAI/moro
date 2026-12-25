@@ -169,7 +169,7 @@ def dashboard_status(
     """Check if the dashboard is actively responding."""
     import httpx
 
-    target_url = f"http://{host}:{port}/api/health"
+    target_url = f"http://{host}:{port}/livez"
     try:
         resp = httpx.get(target_url, timeout=3.0)
         if resp.status_code == 200:

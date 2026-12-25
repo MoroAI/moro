@@ -58,8 +58,21 @@ def init_command(
 
         project_name = sanitize_project_name(root.name)
 
+        # Choose a default training config that actually runs on this machine.
+        # CUDA hosts get 4-bit NF4 + a paged 8-bit optimizer; CPU and Apple
+        # Silicon (MPS) get an unquantized, bitsandbytes-free config so that
+        # `moro train` works out of the box instead of failing on a missing
+        # dependency.
+        cpu_safe = True
+        try:
+            from moro.hardware.detector import detect_hardware
+
+            cpu_safe = not bool(detect_hardware().get("cuda_available"))
+        except Exception:
+            cpu_safe = True
+
         files: dict[Path, str] = {
-            root / "moro.yaml": default_moro_yaml(project_name),
+            root / "moro.yaml": default_moro_yaml(project_name, cpu_safe=cpu_safe),
             root / "README.md": readme_template(project_name),
             root / ".gitignore": DEFAULT_GITIGNORE,
             dirs["eval"] / "support-golden-v1.yaml": SAMPLE_EVAL_YAML,
