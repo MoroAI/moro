@@ -23,7 +23,7 @@ def test_dashboard_uses_canonical_port_and_health_url(tmp_path: Path):
     dashboard = orch.services["dashboard"]
     assert dashboard.port == 8501
     assert dashboard.command[-1] == "8501"
-    assert dashboard.health_check_url == "http://127.0.0.1:8501/api/health"
+    assert dashboard.health_check_url == "http://127.0.0.1:8501/livez"
 
 
 def test_webhook_health_probe_is_public_not_authed(tmp_path: Path):

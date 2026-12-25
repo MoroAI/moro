@@ -62,10 +62,10 @@ def test_eval_loads_once_and_fails_on_generation_error(tmp_project, monkeypatch)
     monkeypatch.setattr(runner, "_load_generator", load)
     suite = tmp_project / "eval/support-golden-v1.yaml"
     result = runner.run_suite(suite, "org/model")
-    assert result.total_cases == 3
+    assert result.total_cases == 4
     assert len(loads) == 1
     assert loads[0]["local_only"] is True
-    assert len(calls) == 3
+    assert len(calls) == 4
 
     def fail(*args, **kwargs):
         raise RuntimeError("inference failed")

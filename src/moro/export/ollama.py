@@ -39,7 +39,11 @@ def generate_ollama_package(
                 raise ExportError("Adapter changed during packaging.")
             system = f'\nSYSTEM """{system_prompt}"""' if system_prompt else ""
             (package / "Modelfile").write_text(
-                f"# MoroAI package; validate base model compatibility before import.\n"
+                "# MoroAI package (EXPERIMENTAL). Validate base model compatibility before import.\n"
+                "# NOTE: Ollama removed the ADAPTER directive in v0.34.1 (2026-09); on current\n"
+                '# Ollama `ollama create` errors "LoRA adapters are no longer supported". Use an\n'
+                "# Ollama release < 0.34.1, or merge the adapter and convert to GGUF (llama.cpp)\n"
+                "# and serve the merged model instead.\n"
                 f"FROM {base_model}\nADAPTER ./adapter{system}\n"
                 "PARAMETER temperature 0\nPARAMETER num_predict 256\n",
                 encoding="utf-8",
@@ -51,6 +55,10 @@ def generate_ollama_package(
                 "an Ollama model tag. Resolve a compatible base model using the target runtime's "
                 "import instructions before use. Adapter support depends on the runtime version "
                 "and architecture; package generation is not a successful serving test.\n\n"
+                "> **Experimental:** Ollama removed the `ADAPTER` directive in v0.34.1 (2026-09). "
+                "On current Ollama, `ollama create` with this Modelfile errors "
+                '"LoRA adapters are no longer supported". Pin Ollama < 0.34.1, or merge + convert '
+                "to GGUF with llama.cpp and serve the merged model.\n\n"
                 "From this directory, after validating the Modelfile:\n\n"
                 "```sh\nollama create moro-local -f Modelfile\nollama run moro-local\n```\n",
                 encoding="utf-8",

@@ -505,6 +505,13 @@ async def serve_dashboard(request: Request) -> str:
 # ===================================================================
 
 
+@app.get("/livez")
+async def livez() -> dict:
+    # Unauthenticated liveness probe for container/orchestrator healthchecks.
+    # Returns a static payload; it does not read project state or secrets.
+    return {"status": "ok", "kind": "liveness"}
+
+
 @app.get("/api/health")
 async def health_check() -> dict:
     # Liveness must not wait for external daemons or invent their readiness.

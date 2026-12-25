@@ -231,7 +231,10 @@ class LocalAccessMiddleware:
         public_login = (
             self.browser_login and scope["path"] == "/login" and method in ("GET", "POST")
         )
-        if not bearer and not public_login:
+        # Unauthenticated liveness probe for container/orchestrator healthchecks.
+        # It returns a static payload and touches no project state or secret.
+        public_health = scope["path"] == "/livez" and method in ("GET", "HEAD")
+        if not bearer and not public_login and not public_health:
             if not session:
                 status = status or 401
             elif method not in ("GET", "HEAD", "OPTIONS") and origin != expected_origin:

@@ -19,6 +19,19 @@ jobs:
         with:
           python-version: "3.11"
 
+      - name: Guard — tag must match package version
+        run: |
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="$(python -c 'import tomllib,pathlib; print(tomllib.loads(pathlib.Path("pyproject.toml").read_text())["project"]["version"])')"
+          INIT_VERSION="$(python -c 'import re,pathlib; print(re.search(r"__version__\s*=\s*[\"\x27]([^\"\x27]+)[\"\x27]", pathlib.Path("src/moro/__init__.py").read_text()).group(1))')"
+          echo "tag=$TAG pyproject=$VERSION __init__=$INIT_VERSION"
+          if [ "$VERSION" != "$INIT_VERSION" ]; then
+            echo "::error::pyproject version ($VERSION) != __init__ version ($INIT_VERSION)"; exit 1
+          fi
+          if [ "$TAG" != "v$VERSION" ]; then
+            echo "::error::tag ($TAG) does not match v$VERSION — bump the version or re-tag"; exit 1
+          fi
+
       - name: Install dependencies
         run: |
           pip install -c requirements/eval.lock -e ".[dev,eval]"

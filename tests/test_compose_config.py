@@ -24,8 +24,8 @@ def test_ollama_image_is_digest_pinned(compose):
 @pytest.mark.parametrize(
     "service,probe",
     [
-        ("dashboard", "http://127.0.0.1:8501/api/health"),
-        ("gateway", "http://127.0.0.1:8000/health"),
+        ("dashboard", "http://127.0.0.1:8501/livez"),
+        ("gateway", "http://127.0.0.1:8000/livez"),
         ("webhook", "http://127.0.0.1:8001/health"),
     ],
 )

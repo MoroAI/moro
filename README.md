@@ -7,7 +7,7 @@
 # MoroAI: The Sovereign AI Adaptation Engine
 
 **Fine-tune open LLMs directly on your own private data and consumer hardware.**<br />
-*Zero cloud APIs. Zero data leaks. Zero VRAM guesswork. Zero OOM crashes.*
+*No cloud APIs. Local-first by default. A hardware-aware recipe engine and a fail-closed release gate that won't ship a model you didn't actually evaluate.*
 
 <p align="center">
   <a href="https://pypi.org/project/moroai/"><img src="https://img.shields.io/pypi/v/moroai?color=38bdf8&style=flat-square" alt="PyPI Version" /></a>
@@ -32,6 +32,8 @@
 
 </div>
 
+> **Project status (v0.2.0, honest scope).** MoroAI is a single-node, single-user local CLI. What is verified and works: dataset ingestion/cleaning, **immutable content-addressed dataset versioning**, real LoRA/QLoRA training via Hugging Face TRL (CPU verified; GPU paths not yet hardware-validated here), deterministic evaluation, and a **fail-closed, hash-bound release gate**. What is experimental, partial, or not yet wired: Ollama adapter deployment (**broken on Ollama ≥ 0.34.1 — see below**), the DPO "flywheel" (extraction only; no trainer wired), multi-GPU/70B/vLLM/Kubernetes (not implemented), and VRAM estimates (uncalibrated heuristics, not guarantees). Treat the "MI Guard" data scoring as a heuristic, not information theory. See `docs/` for details.
+
 ## The Story: Why MoroAI?
 
 Every engineering team is told the same modern tech dogma:  
@@ -47,7 +49,7 @@ For prototype demos, that sounds easy. But in production, engineering teams hit 
 
 We believe that **the intelligence you build should belong to you**.
 
-MoroAI is an open-source, local-first adaptation foundry designed for engineers who want domain-specialized language models running on real, everyday hardware. It handles the entire lifecycle — from raw JSONL and internal tickets to sanitized datasets, mathematically computed VRAM training recipes, autonomous self-healing OOM recovery, multi-layer evaluation, and instant 1-click Ollama/vLLM deployment.
+MoroAI is an open-source, local-first adaptation foundry designed for engineers who want domain-specialized language models running on real, everyday hardware. It handles the lifecycle — from raw JSONL and internal tickets to cleaned, versioned datasets, hardware-aware training recipes, real LoRA/QLoRA training with single-shot OOM recovery, assertion-based evaluation, and a gated export. (vLLM/Kubernetes serving are not implemented; Ollama packaging is experimental — see status note above.)
 
 No cloud dependencies. No surprise token bills. No PhD in distributed systems required.
 
@@ -65,12 +67,12 @@ Moro treats model adaptation like a compiler pipeline. Supported conversation da
 
 | Pillar | Subsystem | What It Does For You |
 | :--- | :--- | :--- |
-| **1. Ingest & Sanitize** | **Epistemic Data Compiler & MI Guard** | Automatically scrubs PII (emails, phone numbers, API keys), calculates token entropy to eliminate boilerplate/junk, removes near-duplicates, and verifies train/val integrity with SHA-256 provenance hashes. |
-| **2. Predict Before Allocating** | **Hardware-Aware VRAM Recipe Engine** | Directly probes your GPU or Apple Silicon hardware. Uses analytical memory formulas (weight footprint, optimizer states, KV cache, activation memory per token) to calculate exact batch sizes, LoRA rank $r$, and sequence limits before consuming a single byte of VRAM. |
-| **3. Never Abort Runs** | **5-Level Autonomous OOM Self-Healing** | If a training spike occurs, Moro doesn't crash. Its autonomous supervisor intercepts the CUDA pressure and applies a graceful recovery cascade: dynamic sequence truncation → gradient checkpointing → batch halving → rank downscaling → NF4 fallback. |
-| **4. Rigorous Verification** | **Multi-Layer Evaluation Harness** | Moves beyond meaningless training loss curves. Runs deterministic perplexity checks, instruction format compliance assertions (including strict JSON Schema adherence), and domain drift detection. |
-| **5. 1-Click Serving** | **Sovereign Local Export** | Packages trained LoRA adapters into merged weights, GGUF quants (Q4_K_M, Q8_0), or native Ollama `Modelfile` definitions. Run `ollama run your-bot` with zero extra glue code. |
-| **6. Continuous Evolution** | **DPO Feedback Flywheel** | Closes the loop. Collects user thumbs up/down and manual corrections in production, auto-compiles chosen/rejected preference pairs, and updates your model via Direct Preference Optimization. |
+| **1. Ingest & Sanitize** | **Data Compiler & MI Guard** *(heuristic)* | Flags common PII (emails, phone numbers, some API-key shapes — advisory by default), scores rows with compression/glossary/rarity **heuristics** (not true information theory), removes exact and normalized near-duplicates, and records SHA-256 provenance. Review `moro guard` output before trusting PII removal. |
+| **2. Predict Before Allocating** | **Hardware-Aware Recipe Engine** | Probes your GPU / Apple Silicon and uses analytical memory formulas to **estimate** batch size, LoRA rank $r$, and sequence limits. These are **uncalibrated planning heuristics, not measured guarantees** — profile on real hardware before trusting them. |
+| **3. Recover From OOM** | **Single-shot OOM recovery** | On a CUDA out-of-memory during the training step, Moro applies config reductions and restarts the run once, preserving the effective batch size. It is **not** a 5-level live cascade and does not guarantee zero OOM. |
+| **4. Rigorous Verification** | **Multi-Layer Evaluation Harness** | Deterministic assertion scoring (`contains`, `any_of_contains`, `regex`, strict JSON Schema) with model-backed generation, bound to the exact adapter + suite by SHA-256 so evaluation evidence can't be forged. |
+| **5. Gated Export** | **Fail-closed Release Gate** | Export/deploy is **blocked unless** the adapter fingerprint matches the evaluated one, the pass-rate threshold is met, and any required safety-tagged cases pass. Integrity is by SHA-256 hash (not a cryptographic signature/SBOM). Ollama packaging is **experimental** (see note below). |
+| **6. Feedback Extraction** | **DPO pair extractor** *(no trainer yet)* | Collects corrections from a webhook and extracts chosen/rejected preference pairs. **The DPO training loop is not wired** — extraction only. Do not rely on this as continuous learning yet. |
 
 ---
 
@@ -171,21 +173,34 @@ If memory pressure rises, Moro's 5-level recovery supervisor automatically inter
 ### 6. Evaluate Quality & Export to Ollama
 
 ```bash
-# Run multi-layered evaluation assertions
-moro eval run support_suite
+# Run the evaluation suite (pass the suite file path)
+moro eval run eval/support-golden-v1.yaml
 
-# Export the trained model directly to Ollama
+# Export a gated adapter package. The default project requires a passing
+# safety-tagged eval case before it will export — this is intentional.
+moro export --format adapter
+
+# Prepare an Ollama package (EXPERIMENTAL — see note)
 moro deploy --target ollama --tag support-bot:v1
-
-# Chat with your sovereign, fine-tuned model immediately
-ollama run support-bot:v1
 ```
+
+> **First run blocked by the gate?** The starter project sets
+> `release.require.safety_pass: true`, so export is refused until the
+> `safety`-tagged case in `eval/support-golden-v1.yaml` has been evaluated and
+> passes. That is the release gate working as designed — edit the safety case to
+> fit your domain, re-run `moro eval run`, then export.
+
+> **⚠ Ollama deployment is experimental.** Ollama removed the Modelfile
+> `ADAPTER` directive in v0.34.1 (2026-09); on current Ollama, `ollama create`
+> with the generated Modelfile errors *"LoRA adapters are no longer supported"*.
+> Until MoroAI ships a merged-GGUF export path, pin Ollama < 0.34.1 or merge the
+> adapter and convert to GGUF with llama.cpp yourself.
 
 ---
 
 ## Hardware Matrix
 
-MoroAI is engineered specifically to make consumer GPUs and workstations perform like enterprise clusters:
+MoroAI targets single consumer GPUs and workstations. **The rows below are planning targets from the recipe heuristics, not benchmarked guarantees.** GPU, multi-GPU/FSDP, Apple-Silicon MPS, and 14B+/70B configurations are **not yet hardware-validated in this release** — the only training path verified end-to-end is single-node LoRA on CPU. Profile on your own hardware before relying on any cell:
 
 | Hardware | Available Memory | Supported Model Sizes | Fine-Tuning Recipe | Max Context Window |
 | :--- | :--- | :--- | :--- | :--- |
@@ -219,8 +234,8 @@ Open **`http://localhost:4141`** to monitor your adaptation runs in real time:
   <img src="assets/dashboard-preview.svg" alt="Moro Mission Control Dashboard" width="100%" />
 </p>
 
-- **Real-Time Loss Convergence**: Smooth, live loss tracking updated at every training step.
-- **Hardware Telemetry**: Instant VRAM radial meters, GPU temperature monitoring, and token throughput speed (tok/sec).
+- **Run & experiment views**: Loss and metric history recorded per run in the local analytics DB.
+- **Dataset & recipe inspection**: Token-length distributions, quality/classification breakdowns, and recipe estimates. (Some live-telemetry widgets are still being wired to real sources; the dashboard labels values it cannot measure as "not measured.")
 - **Dataset Distribution Explorer**: Visual breakdown of token length histograms, PII filter audit logs, and train/val splits.
 - **Run Comparator**: Side-by-side diffs of hyperparameters, loss trajectories, and benchmark scores across runs.
 
@@ -240,7 +255,7 @@ Moro provides a unified, modular command suite. Full documentation is available 
 | `moro recipe suggest` | Calculate | Derive optimal VRAM hyperparameters for any target model | [Read Guide ↗](https://moroai.cc/docs/cli/recipe) |
 | `moro train` | Fine-Tune | Execute local adapter training with 5-level OOM recovery | [Read Guide ↗](https://moroai.cc/docs/cli/train) |
 | `moro eval run <SUITE>` | Evaluate | Benchmark perplexity, task adherence, and schema accuracy | [Read Guide ↗](https://moroai.cc/docs/cli/eval) |
-| `moro deploy` | Export | Package model to Ollama Modelfile, GGUF, or vLLM format | [Read Guide ↗](https://moroai.cc/docs/cli/deploy) |
+| `moro deploy` | Export | Prepare an Ollama package (experimental; vLLM not implemented) | [Read Guide ↗](https://moroai.cc/docs/cli/deploy) |
 | `moro ui` | Dashboard | Launch the Mission Control real-time web interface | [Read Guide ↗](https://moroai.cc/docs/cli/ui) |
 | `moro flywheel` | Align | Synchronize user feedback into DPO preference pairs | [Read Guide ↗](https://moroai.cc/docs/cli/flywheel) |
 | `moro diagnose` | Post-Mortem | Inspect historical training failures and memory traces | [Read Guide ↗](https://moroai.cc/docs/cli/diagnose) |
@@ -249,32 +264,17 @@ Moro provides a unified, modular command suite. Full documentation is available 
 
 ## Python SDK
 
-In addition to the CLI, MoroAI provides a programmatic Python API for integration into CI/CD pipelines and automated agent workflows:
+MoroAI is **CLI-first**. The CLI is the supported, tested surface and is what you should script in CI/CD (each command returns a non-zero exit code on failure and supports `--json` where it makes sense):
 
-```python
-from moro import MoroProject
-from moro.data.compiler import DataCompiler
-from moro.recipes.engine import RecipeEngine
-from moro.training.engine import TrainingEngine
-
-# 1. Load project workspace
-project = MoroProject.load("./my-support-bot")
-
-# 2. Compile private dataset with cryptographic MI Guard
-compiler = DataCompiler(project.config.dataset)
-dataset_summary = compiler.compile()
-print(f"Compiled {dataset_summary.train_rows} rows (MI Entropy: {dataset_summary.entropy:.2f})")
-
-# 3. Derive optimal recipe for local hardware
-recipe_engine = RecipeEngine(project.hardware)
-recipe = recipe_engine.calculate(model="Qwen/Qwen2.5-7B-Instruct", target_vram_gb=12.0)
-
-# 4. Train with autonomous self-healing enabled
-trainer = TrainingEngine(project.config.training, recipe=recipe)
-result = trainer.run(auto_recover=True)
-
-print(f"✓ Training converged at step {result.final_step} with loss {result.final_loss:.4f}")
+```bash
+moro data build --json
+moro recipe suggest --model Qwen/Qwen2.5-7B-Instruct --json
+moro train
+moro eval run eval/support-golden-v1.yaml --json
+moro export --format adapter
 ```
+
+Lower-level modules are importable (e.g. `moro.config.loader.load_config`, `moro.recipes.engine.suggest_recipe`, `moro.training.hf_backend.HuggingFaceBackend`), but there is **not** yet a stable high-level `MoroProject`/`TrainingEngine` SDK facade — don't depend on one. Drive MoroAI through the CLI for now.
 
 ---
 
@@ -282,9 +282,9 @@ print(f"✓ Training converged at step {result.final_step} with loss {result.fin
 
 MoroAI was conceived on a fundamental principle: **your data and your weights must never be exposed.**
 
-- 🔒 **True Air-Gapped Operation**: In `local_only` mode, Moro completely disables outbound network calls. All tokenizers, base weights, and datasets resolve from your local filesystem.
-- 🛡️ **Zero Telemetry**: No anonymous usage tracking. No phone-home telemetry. No analytics pings. We don't want your data, and we don't know what you train.
-- 📜 **Cryptographic Provenance**: Every compiled dataset, recipe calculation, and training run is stamped with SHA-256 hashes. You have an immutable audit trail of what data generated what weights.
+- 🔒 **Local-first model loading**: In `local_only` mode, model and tokenizer loading resolves from the local Hugging Face cache and rejects remote-code execution for training. Note: the optional Mission Control **dashboard** loads some front-end assets from public CDNs, so it is not a hard air-gap — use OS-level network isolation if you need a guaranteed one.
+- 🛡️ **No telemetry**: No usage tracking, phone-home, or analytics pings in the CLI.
+- 📜 **Content-addressed provenance**: Compiled datasets, recipes, and runs are stamped with SHA-256 hashes, and dataset versions are immutable and bound to the hashes of the code that built them — an integrity audit trail of what data produced which weights. These are integrity **hashes**, not cryptographic signatures or a signed SBOM.
 
 ---
 
@@ -301,10 +301,10 @@ ruff check .
 ruff format --check .
 ```
 
-To run offline training smoke tests that validate one-step LoRA adaptation, loss computation, and adapter reloading on CPU:
+To run the offline training smoke tests that validate one-step LoRA adaptation, loss computation, and adapter reloading on CPU (requires the `train` extra):
 
 ```bash
-pytest tests/test_training_cpu.py -v
+MORO_TRAINING_TESTS=1 HF_HUB_OFFLINE=1 pytest tests/integration/test_training_cpu.py -v
 ```
 
 ---

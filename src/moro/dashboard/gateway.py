@@ -44,6 +44,12 @@ async def ollama_request(method, path, payload=None):
         raise HTTPException(503, "Ollama is unavailable or returned an invalid response") from exc
 
 
+@gateway_app.get("/livez")
+async def livez() -> dict[str, Any]:
+    # Unauthenticated liveness probe for container/orchestrator healthchecks.
+    return {"status": "ok", "service": "gateway", "kind": "liveness"}
+
+
 @gateway_app.get("/health")
 async def health_check() -> dict[str, Any]:
     return {"status": "healthy", "service": "gateway", "kind": "liveness"}
